@@ -1,0 +1,70 @@
+name: Build and Deploy to Snowflake SPCS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+  REGISTRY_URL: ${{ secrets.SNOWFLAKE_REGISTRY_URL }}
+  IMAGE_REPO: /incident_mgmt/app/incident_app_repo
+
+jobs:
+  build-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login to Snowflake Registry
+        run: |
+          echo "${{ secrets.SNOWFLAKE_PASSWORD }}" | docker login ${{ env.REGISTRY_URL }} -u ${{ secrets.SNOWFLAKE_USER }} --password-stdin
+
+      - name: Build Backend Image
+        run: |
+          docker build --platform linux/amd64 -t ${{ env.REGISTRY_URL }}${{ env.IMAGE_REPO }}/backend:${{ github.sha }} -t ${{ env.REGISTRY_URL }}${{ env.IMAGE_REPO }}/backend:latest ./backend
+
+      - name: Push Backend Image
+        run: |
+          docker push ${{ env.REGISTRY_URL }}${{ env.IMAGE_REPO }}/backend:${{ github.sha }}
+          docker push ${{ env.REGISTRY_URL }}${{ env.IMAGE_REPO }}/backend:latest
+
+  build-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login to Snowflake Registry
+        run: |
+          echo "${{ secrets.SNOWFLAKE_PASSWORD }}" | docker login ${{ env.REGISTRY_URL }} -u ${{ secrets.SNOWFLAKE_USER }} --password-stdin
+
+      - name: Build Frontend Image
+        run: |
+          docker build --platform linux/amd64 -t ${{ env.REGISTRY_URL }}${{ env.IMAGE_REPO }}/frontend:${{ github.sha }} -t ${{ env.REGISTRY_URL }}${{ env.IMAGE_REPO }}/frontend:latest ./frontend
+
+      - name: Push Frontend Image
+        run: |
+          docker push ${{ env.REGISTRY_URL }}${{ env.IMAGE_REPO }}/frontend:${{ github.sha }}
+          docker push ${{ env.REGISTRY_URL }}${{ env.IMAGE_REPO }}/frontend:latest
+
+  deploy:
+    needs: [build-backend, build-frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SnowSQL
+        run: |
+          curl -o snowsql-linux_x86_64.bash https://sfc-repo.snowflakecomputing.com/snowsql/bootstrap/1.2/linux_x86_64/snowsql-1.2.32-linux_x86_64.bash
+          bash snowsql-linux_x86_64.bash
+
+      - name: Upload Service Spec
+        run: |
+          snowsql -a ${{ env.SNOWFLAKE_ACCOUNT }} -u ${{ secrets.SNOWFLAKE_USER }} -p "${{ secrets.SNOWFLAKE_PASSWORD }}" \
+            -q "PUT file://deployment/service_spec.yaml @INCIDENT_MGMT.APP.SERVICE_STAGE AUTO_COMPRESS=FALSE OVERWRITE=TRUE;"
+
+      - name: Deploy Service
+        run: |
+          snowsql -a ${{ env.SNOWFLAKE_ACCOUNT }} -u ${{ secrets.SNOWFLAKE_USER }} -p "${{ secrets.SNOWFLAKE_PASSWORD }}" \
+            -q "ALTER SERVICE IF EXISTS INCIDENT_MGMT.APP.INCIDENT_MANAGEMENT_SERVICE FROM @INCIDENT_MGMT.APP.SERVICE_STAGE SPECIFICATION_FILE = 'service_spec.yaml';" \
+            -q "CREATE SERVICE IF NOT EXISTS INCIDENT_MGMT.APP.INCIDENT_MANAGEMENT_SERVICE IN COMPUTE POOL INCIDENT_APP_POOL FROM @INCIDENT_MGMT.APP.SERVICE_STAGE SPECIFICATION_FILE = 'service_spec.yaml' MIN_INSTANCES = 1 MAX_INSTANCES = 2;"
