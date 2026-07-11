@@ -2,10 +2,13 @@
 # Co-authored with CoCo
 import hashlib
 import secrets
+import logging
 from fastapi import APIRouter, HTTPException, Header
 from typing import Optional
 from app.models.schemas import UserLogin, UserResponse, TokenResponse
 from app.database import execute_query, execute_single, get_connection
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -21,10 +24,14 @@ def get_current_user(x_token: Optional[str] = Header(None)):
 
 @router.post("/login", response_model=TokenResponse)
 def login(credentials: UserLogin):
-    user = execute_single(
-        "SELECT * FROM INCIDENT_MGMT.APP.USERS WHERE USERNAME = %s AND IS_ACTIVE = TRUE",
-        (credentials.username.upper(),),
-    )
+    try:
+        user = execute_single(
+            "SELECT * FROM INCIDENT_MGMT.APP.USERS WHERE USERNAME = %s AND IS_ACTIVE = TRUE",
+            (credentials.username.upper(),),
+        )
+    except Exception as e:
+        logger.error(f"Database error during login: {e}")
+        raise HTTPException(status_code=500, detail=f"Database connection error: {str(e)}")
     if not user:
         raise HTTPException(status_code=401, detail="Invalid credentials")
 

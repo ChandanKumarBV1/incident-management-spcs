@@ -22,7 +22,7 @@ class AuditMiddleware(BaseHTTPMiddleware):
                 cur.execute(
                     """INSERT INTO INCIDENT_MGMT.AUDIT.ACTIVITY_LOG 
                     (ACTION, ENTITY_TYPE, ENTITY_ID, PERFORMED_BY, USER_ROLE, DETAILS)
-                    VALUES (%s, %s, %s, %s, %s, PARSE_JSON(%s))""",
+                    SELECT %s, %s, %s, %s, %s, PARSE_JSON(%s)""",
                     (
                         f"{request.method} {request.url.path}",
                         "API",

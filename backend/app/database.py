@@ -9,15 +9,20 @@ def get_connection():
     if os.path.exists(token_path):
         with open(token_path, "r") as f:
             token = f.read().strip()
-        return snowflake.connector.connect(
-            host=os.environ.get("SNOWFLAKE_HOST"),
-            account=os.environ.get("SNOWFLAKE_ACCOUNT"),
-            token=token,
-            authenticator="oauth",
-            database="INCIDENT_MGMT",
-            schema="APP",
-            warehouse="COMPUTE_WH",
-        )
+        # In SPCS, SNOWFLAKE_HOST is auto-injected by the platform
+        host = os.environ.get("SNOWFLAKE_HOST")
+        account = os.environ.get("SNOWFLAKE_ACCOUNT", "ft66473")
+        conn_params = {
+            "account": account,
+            "token": token,
+            "authenticator": "oauth",
+            "database": "INCIDENT_MGMT",
+            "schema": "APP",
+            "warehouse": "COMPUTE_WH",
+        }
+        if host:
+            conn_params["host"] = host
+        return snowflake.connector.connect(**conn_params)
     return snowflake.connector.connect(
         account=os.environ.get("SNOWFLAKE_ACCOUNT", "ft66473"),
         user=os.environ.get("SNOWFLAKE_USER"),

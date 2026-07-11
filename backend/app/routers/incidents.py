@@ -41,7 +41,7 @@ def create_incident(
         cur.execute(
             """INSERT INTO INCIDENT_MGMT.AUDIT.ACTIVITY_LOG 
             (ACTION, ENTITY_TYPE, ENTITY_ID, PERFORMED_BY, USER_ROLE, DETAILS)
-            VALUES ('CREATE_INCIDENT', 'INCIDENT', %s, %s, %s, PARSE_JSON(%s))""",
+            SELECT 'CREATE_INCIDENT', 'INCIDENT', %s, %s, %s, PARSE_JSON(%s)""",
             (inc_number, x_username, x_user_role, json.dumps({"title": incident.title, "severity": incident.severity})),
         )
         conn.commit()
@@ -173,7 +173,7 @@ def close_incident(
         cur.execute(
             """INSERT INTO INCIDENT_MGMT.AUDIT.ACTIVITY_LOG 
             (ACTION, ENTITY_TYPE, ENTITY_ID, PERFORMED_BY, USER_ROLE, DETAILS)
-            VALUES ('CLOSE_INCIDENT', 'INCIDENT', %s, %s, %s, PARSE_JSON(%s))""",
+            SELECT 'CLOSE_INCIDENT', 'INCIDENT', %s, %s, %s, PARSE_JSON(%s)""",
             (incident_number, x_username, x_user_role, json.dumps({"status": data.status, "remarks": data.remarks})),
         )
         conn.commit()
